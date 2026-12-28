@@ -31,4 +31,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v4.0.0-preview.2 release/YouTubeMP3-windows-x64.zip release/SHA256SUMS.txt release/mutagen-source.tar.gz --target ${{ github.sha }} --prerelease --title "YouTube MP3 Studio 4.0 preview 2" --notes-file RELEASE_NOTES.md
+          gh release create v4.0.0-preview.3 release/YouTubeMP3-windows-x64.zip release/SHA256SUMS.txt release/mutagen-source.tar.gz --target ${{ github.sha }} --prerelease --title "YouTube MP3 Studio 4.0 preview 3" --notes-file RELEASE_NOTES.md

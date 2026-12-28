@@ -11,6 +11,14 @@ from mutagen import MutagenError
 from paths import binary, COOKIES
 
 
+def local_proxy(port):
+    if not port:
+        return None
+    if not re.fullmatch(r'[0-9]{1,5}', port) or not 1 <= int(port) <= 65535:
+        raise ValueError('Укажи порт локального HTTP-прокси от 1 до 65535 или оставь поле пустым.')
+    return f'http://127.0.0.1:{int(port)}'
+
+
 def validate_url(url):
     try:
         parsed = urlparse(url.strip())
@@ -88,6 +96,10 @@ class Worker:
         self.emit('log', 'Предупреждение: ' + message)
 
     def error(self, message):
+        if 'Failed to resolve' in message or 'getaddrinfo failed' in message:
+            self.emit('log', 'Ошибка DNS. Проверь подключение или укажи порт локального HTTP-прокси.')
+        elif 'Sign in to confirm' in message:
+            self.emit('log', 'YouTube запрашивает вход. Выбери «Сохранённый вход» или войди заново.')
         self.current_errors += 1
         self.emit('log', re.sub(r'\x1b\[[0-9;]*m', '', message))
 
@@ -143,6 +155,9 @@ class Worker:
         node = binary('node')
         if node:
             options['js_runtimes'] = {'node': {'path': node}}
+        proxy = local_proxy(settings.get('proxy_port'))
+        if proxy:
+            options['proxy'] = proxy
         browser = settings['cookies']
         if browser == 'saved':
             if not COOKIES.is_file():

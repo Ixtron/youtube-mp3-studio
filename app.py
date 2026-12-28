@@ -10,7 +10,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
-from engine import Worker, validate_url, playlist_url
+from engine import Worker, local_proxy, validate_url, playlist_url
 from paths import ROOT, DATA, COOKIES, DEFAULT_DOWNLOADS, binary, read_settings, save_settings
 
 BG = '#0C111B'
@@ -64,7 +64,7 @@ class App(ctk.CTk):
         titles.pack(side='left')
         self.label(titles, 'YouTube MP3', 25, bold=True, anchor='w').pack(anchor='w')
         self.label(titles, 'Твоя музыка. В твоей библиотеке.', 13, MUTED).pack(anchor='w')
-        self.label(header, 'STUDIO  /  4.0 preview 2', 12, MUTED).pack(side='right')
+        self.label(header, 'STUDIO  /  4.0 preview 3', 12, MUTED).pack(side='right')
 
         main = ctk.CTkFrame(self, fg_color='transparent')
         main.grid(row=1, column=0, sticky='nsew', padx=(28, 18), pady=(0, 20))
@@ -157,7 +157,13 @@ class App(ctk.CTk):
         self.button(side, 'Выбрать папку', self.choose_folder).pack(fill='x', padx=14, pady=(8, 6))
         self.button(side, 'Открыть библиотеку', self.open_folder).pack(fill='x', padx=14, pady=(0, 20))
         self.label(side, 'ДОСТУП К YOUTUBE', 11, MUTED, True).pack(anchor='w', padx=14)
-        self.cookies = ctk.StringVar(value='Без входа')
+        self.label(side, 'Локальный HTTP-прокси · порт', 13, MUTED).pack(anchor='w', padx=14, pady=(8, 4))
+        self.proxy_port = ctk.CTkEntry(side, placeholder_text='Пусто — системные настройки', fg_color=FIELD)
+        self.proxy_port.pack(fill='x', padx=14, pady=(0, 6))
+        if self.saved.get('proxy_port'):
+            self.proxy_port.insert(0, self.saved['proxy_port'])
+        saved_login = self.saved.get('use_saved_login') and COOKIES.is_file()
+        self.cookies = ctk.StringVar(value='Сохранённый вход' if saved_login else 'Без входа')
         ctk.CTkOptionMenu(side, values=['Без входа', 'Сохранённый вход', 'Chrome', 'Edge', 'Firefox', 'Opera'],
                          variable=self.cookies, fg_color=FIELD, button_color=LINE, height=36).pack(fill='x', padx=14, pady=8)
         self.login_button = self.button(side, 'Войти в YouTube', self.login)
@@ -263,7 +269,9 @@ class App(ctk.CTk):
         self.show_phase()
 
     def settings(self):
-        return {'folder': self.folder.get().strip() or str(DEFAULT_DOWNLOADS),
+        return {'proxy_port': self.proxy_port.get().strip(),
+                'use_saved_login': self.cookies.get() == 'Сохранённый вход',
+                'folder': self.folder.get().strip() or str(DEFAULT_DOWNLOADS),
                 'format_label': self.format.get(), 'format': {'MP3': 'mp3', 'M4A': 'm4a', 'Исходный': 'original'}[self.format.get()],
                 'quality': self.quality.get(), 'thumbnail': self.thumbnail.get(), 'delay': int(self.delay.get()),
                 'cookies': {'Без входа': 'none', 'Сохранённый вход': 'saved'}.get(self.cookies.get(), self.cookies.get().lower())}
@@ -283,8 +291,9 @@ class App(ctk.CTk):
             return
         settings = self.settings()
         try:
+            local_proxy(settings['proxy_port'])
             save_settings({key: value for key, value in settings.items() if key != 'cookies'})
-        except OSError as error:
+        except (OSError, ValueError) as error:
             messagebox.showerror('Настройки', str(error))
             return
         self.worker = Worker(list(jobs), settings, self.events)
@@ -439,10 +448,14 @@ class App(ctk.CTk):
         DATA.mkdir(parents=True, exist_ok=True)
         command = [str(ROOT / 'LoginHelper.exe')] if getattr(sys, 'frozen', False) else [sys.executable, str(ROOT / 'login_helper.py')]
         try:
+            proxy = local_proxy(self.proxy_port.get().strip())
+            env = os.environ.copy()
+            if proxy:
+                env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--proxy-server=' + proxy
             self.login_process = subprocess.Popen(command + [str(COOKIES)], stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
-                creationflags=subprocess.CREATE_NO_WINDOW)
-        except OSError as error:
+                creationflags=subprocess.CREATE_NO_WINDOW, env=env)
+        except (OSError, ValueError) as error:
             self.write_log('Не удалось открыть вход: ' + str(error))
             return
         self.login_button.configure(state='disabled')

@@ -19,6 +19,16 @@ class EngineTests(unittest.TestCase):
         self.events = queue.Queue()
         self.worker = Worker([], self.settings, self.events)
 
+    @patch('engine.binary', return_value='ffmpeg.exe')
+    def test_local_proxy(self, binary):
+        self.assertNotIn('proxy', self.worker.options())
+        self.settings['proxy_port'] = '8080'
+        self.assertEqual(self.worker.options()['proxy'], 'http://127.0.0.1:8080')
+        for invalid in ('0', '65536', '123@host', '-1', '123 --flag'):
+            self.settings['proxy_port'] = invalid
+            with self.assertRaises(ValueError):
+                self.worker.options()
+
     def test_url_host_validation(self):
         self.assertTrue(validate_url('https://www.youtube.com/watch?v=abcdefghijk'))
         self.assertFalse(validate_url('https://youtube.com.evil.example/test'))
